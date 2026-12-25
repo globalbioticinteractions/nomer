@@ -46,6 +46,45 @@ public class ParserServiceGBIFTest extends ParserServiceTestAbstract {
     }
 
     @Test
+    public void lowercaseGenusSp() throws PropertyEnricherException {
+        AtomicBoolean foundMatch = new AtomicBoolean(false);
+        getParserService().match(Arrays.asList(new TermImpl("", "vitis sp. (cult.)")), new TermMatchListener() {
+            @Override
+            public void foundTaxonForTerm(Long aLong, Term term, NameType nameType, Taxon taxon) {
+                assertThat(nameType, Is.is(NameType.SAME_AS));
+                assertThat(term.getName(), Is.is("vitis sp. (cult.)"));
+                assertThat(taxon.getName(), Is.is("vitis sp. (cult.)"));
+                assertThat(taxon.getAuthorship(), Is.is(nullValue()));
+                assertThat(taxon.getRank(), Is.is(nullValue()));
+                assertThat(taxon.getPath(), Is.is(nullValue()));
+                assertThat(taxon.getPathNames(), Is.is(nullValue()));
+                foundMatch.set(false);
+            }
+        });
+
+        assertThat(foundMatch.get(), Is.is(false));
+    }
+    @Test
+    public void uppercaseGenusSp() throws PropertyEnricherException {
+        AtomicBoolean foundMatch = new AtomicBoolean(false);
+        getParserService().match(Arrays.asList(new TermImpl("", "Vitis sp. (cult.)")), new TermMatchListener() {
+            @Override
+            public void foundTaxonForTerm(Long aLong, Term term, NameType nameType, Taxon taxon) {
+                assertThat(nameType, Is.is(NameType.SAME_AS));
+                assertThat(term.getName(), Is.is("Vitis sp. (cult.)"));
+                assertThat(taxon.getName(), Is.is("Vitis"));
+                assertThat(taxon.getAuthorship(), Is.is(""));
+                assertThat(taxon.getRank(), Is.is("species"));
+                assertThat(taxon.getPath(), Is.is(nullValue()));
+                assertThat(taxon.getPathNames(), Is.is(nullValue()));
+                foundMatch.set(false);
+            }
+        });
+
+        assertThat(foundMatch.get(), Is.is(false));
+    }
+
+    @Test
     public void nameWithVariantAndAuthorship() throws PropertyEnricherException {
 
         AtomicBoolean foundMatch = new AtomicBoolean(false);

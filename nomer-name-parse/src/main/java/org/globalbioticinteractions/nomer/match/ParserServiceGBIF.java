@@ -2,6 +2,7 @@ package org.globalbioticinteractions.nomer.match;
 
 import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.checkerframework.checker.nullness.qual.NonNull;
 import org.eol.globi.data.CharsetConstant;
 import org.eol.globi.domain.Taxon;
 import org.eol.globi.domain.TaxonImpl;
@@ -10,6 +11,7 @@ import org.eol.globi.service.PropertyEnricherException;
 import org.eol.globi.service.TaxonUtil;
 import org.gbif.nameparser.NameParserGBIF;
 import org.gbif.nameparser.api.NameParser;
+import org.gbif.nameparser.api.NameType;
 import org.gbif.nameparser.api.ParsedName;
 import org.gbif.nameparser.api.Rank;
 import org.gbif.nameparser.api.UnparsableNameException;
@@ -35,62 +37,70 @@ public class ParserServiceGBIF extends ParserServiceAbstract {
         try {
             ParsedName nameParsed = parser.parse(nameString, Rank.UNRANKED, null);
             Taxon taxonParsed = new TaxonImpl();
-            String canonicalNameWithoutAuthorship = undoCandidatusQuotesIfPresent(nameParsed);
-            taxonParsed.setName(canonicalNameWithoutAuthorship);
-            taxonParsed.setAuthorship(StringUtils.defaultString(nameParsed.authorshipComplete()));
-            if (!nameParsed.getRank().hasAmbiguousMarker()) {
-                taxonParsed.setRank(StringUtils.lowerCase(nameParsed.getRank().toString()));
-                List<String> path = new ArrayList<>();
-                List<String> pathNames = new ArrayList<>();
-                String genus = nameParsed.getGenus();
-                if (StringUtils.isNotBlank(genus)) {
-                    path.add(genus);
-                    pathNames.add("genus");
+            if (StringUtils.isNotBlank(nameParsed.getGenus())
+                    && "?".equals(nameParsed.getGenus())) {
+                taxonParsed = cloneTermAsTaxon(term, nameString);
+            } else {
+                taxonParsed = new TaxonImpl();
+                String canonicalNameWithoutAuthorship = undoCandidatusQuotesIfPresent(nameParsed);
+                taxonParsed.setName(canonicalNameWithoutAuthorship);
+                taxonParsed.setAuthorship(StringUtils.defaultString(nameParsed.authorshipComplete()));
+                if (!nameParsed.getRank().hasAmbiguousMarker()) {
+                    taxonParsed.setRank(StringUtils.lowerCase(nameParsed.getRank().toString()));
+                    List<String> path = new ArrayList<>();
+                    List<String> pathNames = new ArrayList<>();
+                    String genus = nameParsed.getGenus();
+                    if (StringUtils.isNotBlank(genus)) {
+                        path.add(genus);
+                        pathNames.add("genus");
+                    }
+
+                    String infragenericEpithet = nameParsed.getInfragenericEpithet();
+                    if (StringUtils.isNotBlank(infragenericEpithet)) {
+                        path.add(infragenericEpithet);
+                        pathNames.add("infragenericEpithet");
+                    }
+
+                    String specificEpithet = nameParsed.getSpecificEpithet();
+                    if (StringUtils.isNotBlank(specificEpithet)) {
+                        path.add(specificEpithet);
+                        pathNames.add("specificEpithet");
+                    }
+
+                    String infraspecificEpithet = nameParsed.getInfraspecificEpithet();
+                    if (StringUtils.isNotBlank(infraspecificEpithet)) {
+                        path.add(infraspecificEpithet);
+                        pathNames.add("infraspecificEpithet");
+                    }
+
+                    String pathString = StringUtils.join(path, CharsetConstant.SEPARATOR);
+                    if (StringUtils.isNotBlank(pathString)) {
+                        taxonParsed.setPath(pathString);
+                    }
+
+                    String pathNamesString = StringUtils.join(pathNames, CharsetConstant.SEPARATOR);
+                    if (StringUtils.isNotBlank(pathNamesString)) {
+                        taxonParsed.setPathNames(pathNamesString);
+                    }
+
+                    if (ignoreAbbreviations && containsSubgenusAbbreviation(nameParsed, pathNamesString)) {
+                        taxonParsed.setName(nameParsed.getGenus());
+                        taxonParsed.setRank("genus");
+                    }
                 }
-
-                String infragenericEpithet = nameParsed.getInfragenericEpithet();
-                if (StringUtils.isNotBlank(infragenericEpithet)) {
-                    path.add(infragenericEpithet);
-                    pathNames.add("infragenericEpithet");
-                }
-
-                String specificEpithet = nameParsed.getSpecificEpithet();
-                if (StringUtils.isNotBlank(specificEpithet)) {
-                    path.add(specificEpithet);
-                    pathNames.add("specificEpithet");
-                }
-
-                String infraspecificEpithet = nameParsed.getInfraspecificEpithet();
-                if (StringUtils.isNotBlank(infraspecificEpithet)) {
-                    path.add(infraspecificEpithet);
-                    pathNames.add("infraspecificEpithet");
-                }
-
-                String pathString = StringUtils.join(path, CharsetConstant.SEPARATOR);
-                if (StringUtils.isNotBlank(pathString)) {
-                    taxonParsed.setPath(pathString);
-                }
-
-                String pathNamesString = StringUtils.join(pathNames, CharsetConstant.SEPARATOR);
-                if (StringUtils.isNotBlank(pathNamesString)) {
-                    taxonParsed.setPathNames(pathNamesString);
-                }
-
-                if (ignoreAbbreviations && containsSubgenusAbbreviation(nameParsed, pathNamesString)) {
-                    taxonParsed.setName(nameParsed.getGenus());
-                    taxonParsed.setRank("genus");
-                }
-
-
             }
-
-
             return taxonParsed;
+
         } catch (UnparsableNameException | InterruptedException e) {
-            return term instanceof Taxon
-                    ? TaxonUtil.copy((Taxon) term)
-                    : (term == null ? new TaxonImpl(nameString) : new TaxonImpl(term.getName(), term.getId()));
+            return cloneTermAsTaxon(term, nameString);
         }
+
+    }
+
+    private static @NonNull Taxon cloneTermAsTaxon(Term term, String nameString) {
+        return term instanceof Taxon
+                ? TaxonUtil.copy((Taxon) term)
+                : (term == null ? new TaxonImpl(nameString) : new TaxonImpl(term.getName(), term.getId()));
     }
 
     private static boolean containsSubgenusAbbreviation(ParsedName nameParsed, String pathNamesString) {
